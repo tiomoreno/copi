@@ -22,6 +22,7 @@ pub struct ClipboardMonitor {
     clipboard: Option<Clipboard>,
     backend: ClipboardBackend,
     last_hash: Option<String>,
+    last_error: Option<String>,
 }
 
 impl ClipboardMonitor {
@@ -50,6 +51,7 @@ impl ClipboardMonitor {
                                 clipboard: Some(clipboard),
                                 backend: ClipboardBackend::Arboard,
                                 last_hash: None,
+                                last_error: None,
                             });
                         }
                         Err(e) => {
@@ -77,6 +79,7 @@ impl ClipboardMonitor {
             clipboard: Some(Clipboard::new()?),
             backend: ClipboardBackend::Arboard,
             last_hash: None,
+            last_error: None,
         })
     }
 
@@ -91,6 +94,7 @@ impl ClipboardMonitor {
             clipboard: None,
             backend: ClipboardBackend::WlClipboard,
             last_hash: None,
+            last_error: None,
         }
     }
 
@@ -213,6 +217,7 @@ impl ClipboardMonitor {
 
         match content_result {
             Ok(content) => {
+                self.last_error = None;
                 let hash = Self::hash_content(&content);
 
                 if self.last_hash.as_ref() != Some(&hash) {
@@ -223,8 +228,12 @@ impl ClipboardMonitor {
                 }
             }
             Err(e) => {
-                // 记录错误但不中断程序
-                eprintln!("Error reading clipboard: {}", e);
+                // 记录错误但不中断程序；轮询时相同的错误只记录一次，避免日志刷屏
+                let error = e.to_string();
+                if self.last_error.as_ref() != Some(&error) {
+                    eprintln!("Error reading clipboard: {}", error);
+                    self.last_error = Some(error);
+                }
                 Ok(None)
             }
         }
