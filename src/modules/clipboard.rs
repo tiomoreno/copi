@@ -34,12 +34,32 @@ impl ClipboardMonitor {
             if is_wayland {
                 // Check if wl-clipboard tools are available
                 if Self::check_wl_clipboard_available() {
-                    println!("Detected Wayland, using wl-clipboard backend");
-                    return Ok(Self {
-                        clipboard: None,
-                        backend: ClipboardBackend::WlClipboard,
-                        last_hash: None,
-                    });
+                    if Self::check_data_control_supported() {
+                        println!("Detected Wayland, using wl-clipboard backend");
+                        return Ok(Self::with_wl_clipboard());
+                    }
+
+                    // Without data-control (e.g. GNOME), every wl-paste call opens a
+                    // window to get focus, so polling it makes the screen flicker.
+                    match Clipboard::new() {
+                        Ok(clipboard) => {
+                            println!(
+                                "Detected Wayland without data-control support, using XWayland backend"
+                            );
+                            return Ok(Self {
+                                clipboard: Some(clipboard),
+                                backend: ClipboardBackend::Arboard,
+                                last_hash: None,
+                            });
+                        }
+                        Err(e) => {
+                            eprintln!(
+                                "XWayland clipboard unavailable ({}), using wl-clipboard backend; the screen may flicker",
+                                e
+                            );
+                            return Ok(Self::with_wl_clipboard());
+                        }
+                    }
                 } else {
                     println!(
                         "Wayland detected but wl-clipboard not found, falling back to arboard"
@@ -63,6 +83,47 @@ impl ClipboardMonitor {
     #[cfg(target_os = "linux")]
     fn check_wl_clipboard_available() -> bool {
         Command::new("wl-paste").arg("--version").output().is_ok()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn with_wl_clipboard() -> Self {
+        Self {
+            clipboard: None,
+            backend: ClipboardBackend::WlClipboard,
+            last_hash: None,
+        }
+    }
+
+    /// Checks whether wl-paste can read the clipboard without opening a window.
+    ///
+    /// `wl-paste --watch` requires the data-control protocol: it exits with an error
+    /// right away when the protocol is missing, and keeps running otherwise.
+    #[cfg(target_os = "linux")]
+    fn check_data_control_supported() -> bool {
+        use std::process::Stdio;
+        use std::time::{Duration, Instant};
+
+        let Ok(mut child) = Command::new("wl-paste")
+            .args(["--watch", "true"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            return false;
+        };
+
+        let deadline = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < deadline {
+            match child.try_wait() {
+                Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+                Ok(Some(_)) | Err(_) => return false,
+            }
+        }
+
+        let _ = child.kill();
+        let _ = child.wait();
+        true
     }
 
     fn hash_content(content: &ClipboardContent) -> String {

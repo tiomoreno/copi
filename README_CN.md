@@ -53,6 +53,8 @@ sudo pacman -S wl-clipboard
 
 程序会自动检测运行环境（X11 或 Wayland）并使用相应的剪贴板后端。
 
+在不支持 data-control 协议的 Wayland 合成器（如 GNOME）上，`wl-paste` 每次读取剪贴板都需要打开一个窗口，导致屏幕闪烁。此时程序会改为通过 XWayland 访问剪贴板。
+
 ## 安装
 
 ### 方式 1: 从 GitHub Release 下载（推荐）

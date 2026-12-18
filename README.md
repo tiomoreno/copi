@@ -55,6 +55,8 @@ sudo pacman -S wl-clipboard
 
 The program automatically detects the running environment (X11 or Wayland) and uses the appropriate clipboard backend.
 
+On Wayland compositors without the data-control protocol (such as GNOME), `wl-paste` has to open a window for every clipboard read, which makes the screen flicker. In that case the program uses the clipboard through XWayland instead.
+
 ## Installation
 
 ### Option 1: Download from GitHub Releases (Recommended)
